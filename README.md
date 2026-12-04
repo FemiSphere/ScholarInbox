@@ -6,12 +6,13 @@
   <a href="https://femisphere.github.io/ScholarInbox/examples/sample-digest.html"><b>✦ Live demo</b></a>
   &nbsp;·&nbsp; <a href="README.zh-CN.md">中文说明</a>
   &nbsp;·&nbsp; <a href="#-get-started-in-five-steps">Get started</a>
+  &nbsp;·&nbsp; <a href="#-active-discovery">Active discovery</a>
   &nbsp;·&nbsp; <a href="#-seven-reading-styles">Reading styles</a>
 </p>
 
 <p>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-6a5cff?style=flat-square">
-  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-2bbf9a?style=flat-square">
+  <img alt="Version 0.4.0" src="https://img.shields.io/badge/version-0.4.0-2bbf9a?style=flat-square">
   <a href="https://github.com/FemiSphere/ScholarInbox/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/FemiSphere/ScholarInbox/tests.yml?branch=master&label=tests&style=flat-square"></a>
   <img alt="Runs locally" src="https://img.shields.io/badge/runs-locally-ff9f2e?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-ff5f87?style=flat-square"></a>
@@ -23,7 +24,7 @@
 
 You follow a dozen Google Scholar alerts and journal tables of contents. Every week they pile up into a hundred unread emails — and the three papers that actually matter to *your* project are buried somewhere inside.
 
-**ScholarInbox reads that inbox for you.** It pulls out every paper, removes the ones you have already seen, ranks the rest against a short note about your research, fetches the real abstract for the promising ones, and lays everything out as a calm, searchable reading page. You open one file, read the top of the list, and you are done.
+**ScholarInbox reads that inbox for you.** It pulls out every paper, removes the ones you have already seen, ranks the rest against a short note about your research, fetches the real abstract for the promising ones, and lays everything out as a calm, searchable reading page. If you like, it also **searches arXiv and OpenAlex on its own** for recent papers your alerts missed. You open one file, read the top of the list, and you are done.
 
 > *Per aspera ad astra* — 循此苦旅，以抵星辰。
 
@@ -58,6 +59,20 @@ Search, filters, read/star marks, starred-paper export, image zoom — and seven
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**🔭 Finds what your alerts missed** <sub>new in 0.4</sub><br>
+Optional active search: your interests become keyword queries, arXiv and OpenAlex return recent papers, and up to 50 new ones are ranked together with your email papers.
+
+</td>
+<td valign="top">
+
+**🗓️ Runs whenever you remember**<br>
+Daily or once every two weeks — the search covers exactly the time since your last successful run, so nothing slips through the gap and nothing is shown twice.
+
+</td>
+</tr>
 </table>
 
 The digest is written in **Simplified Chinese** (titles and summaries), with the original English title always kept alongside.
@@ -89,11 +104,28 @@ Pick one in your settings, or switch any time from the footer of a digest. Your 
 
 👉 **[Open the live demo](https://femisphere.github.io/ScholarInbox/examples/sample-digest.html)** — a real 83-paper digest; try the style switcher at the bottom.
 
+## 🔭 Active discovery
+
+Alerts only show what you subscribed to. Turn on active discovery and ScholarInbox also looks for papers on its own:
+
+1. The AI model turns your research interests into a few precise keyword queries (reused until your interests change).
+2. **arXiv** and **OpenAlex** — both free, no API key — are searched for papers since your last successful run (the first run looks back 7 days; after a long pause, at most 60 days).
+3. Papers you have seen in the last 30 days are dropped; up to **50 new papers** join the email papers and are rated by the same rules.
+
+They are mixed into the same digest; the source line simply reads *来源：主动检索 · arXiv（检索主题：…）*, and the abstract link points to the record they came from. If a search fails, the run carries on with your emails.
+
+```yaml
+discovery:
+  enabled: true
+  max_papers: 50
+```
+
 ## 🔄 How it works
 
 ```mermaid
 flowchart LR
     A["📬 Gmail<br>unread alerts"] --> B["✂️ Extract<br>every paper"]
+    S["🔭 arXiv · OpenAlex<br>active search"] -.-> C
     B --> C["🧹 Remove<br>duplicates"]
     C --> D["🎯 Rate against<br>your interests"]
     D --> E["📄 Fetch abstracts<br>for top papers"]
@@ -192,6 +224,8 @@ gmail:
 digest:
   theme: fresh              # fresh · pop · bauhaus · riso · editorial · swiss · calm
   max_high_relevance: 20
+discovery:
+  enabled: true             # also search arXiv / OpenAlex (off by default)
 ```
 
 ## ❓ Questions
@@ -205,13 +239,13 @@ It never deletes anything. It only marks processed emails as read — on a real 
 <details>
 <summary><b>What leaves my computer?</b></summary>
 <br>
-Email text goes to the AI model you choose, to extract and rate papers. Paper DOIs and titles go to the free Crossref and OpenAlex services to find abstracts. Credentials stay in local files that are never committed; digests, logs and caches stay on your disk.
+Email text goes to the AI model you choose, to extract and rate papers. Paper DOIs and titles go to the free Crossref and OpenAlex services to find abstracts. With active discovery on, only short English keyword phrases, arXiv categories and a date range are sent to arXiv and OpenAlex — never your interest note itself. Credentials stay in local files that are never committed; digests, logs and caches stay on your disk.
 </details>
 
 <details>
 <summary><b>How much does it cost?</b></summary>
 <br>
-Only your AI model usage. With DeepSeek a typical run over a few dozen alert emails is small; abstract lookups through Crossref and OpenAlex are free. If a run has to be repeated, everything that already succeeded is reused.
+Only your AI model usage. With DeepSeek a typical run over a few dozen alert emails is small; abstract lookups through Crossref and OpenAlex are free. Active discovery adds at most 50 papers to rate (about five extra requests); the searches themselves are free. If a run has to be repeated, everything that already succeeded is reused.
 </details>
 
 <details>

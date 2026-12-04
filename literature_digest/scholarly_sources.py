@@ -31,7 +31,8 @@ USER_AGENT = "ScholarInbox/0.2 (literature digest; +https://github.com/FemiSpher
 _PII = re.compile(r"/pii/([A-Z0-9]{10,24})", re.I)
 # Preprint servers whose DOIs are not journal versions.
 _PREPRINT_DOI_PREFIXES = ("10.48550/", "10.26434/", "10.21203/", "10.1101/", "10.20944/", "10.31219/")
-_HOST_INTERVAL = {"api.crossref.org": 0.25, "api.openalex.org": 0.15}
+# arXiv asks API clients to wait 3 seconds between requests.
+_HOST_INTERVAL = {"api.crossref.org": 0.25, "api.openalex.org": 0.15, "export.arxiv.org": 3.0}
 
 
 @dataclass
@@ -51,6 +52,21 @@ class ScholarlyClient:
 
     def get_json(self, url: str) -> dict[str, Any] | None:
         """Return decoded JSON, or None for 404. Raises EvidenceUnavailable on other failures."""
+        raw = self._get(url, "application/json")
+        if raw is None:
+            return None
+        try:
+            payload = json.loads(raw.decode("utf-8", errors="replace"))
+        except (json.JSONDecodeError, UnicodeError, ValueError):
+            raise EvidenceUnavailable("invalid_response") from None
+        return payload if isinstance(payload, dict) else None
+
+    def get_text(self, url: str, accept: str = "application/atom+xml") -> str | None:
+        """Return the decoded body (e.g. the arXiv Atom feed), or None for 404."""
+        raw = self._get(url, accept)
+        return None if raw is None else raw.decode("utf-8", errors="replace")
+
+    def _get(self, url: str, accept: str) -> bytes | None:
         host = urllib.parse.urlsplit(url).hostname or ""
         deadline = current_llm_deadline()
         with self._lock:
@@ -60,6 +76,8 @@ class ScholarlyClient:
             wait = max(0.0, self._next.get(host, 0.0) - time.monotonic())
             self._next[host] = max(time.monotonic(), self._next.get(host, 0.0)) + _HOST_INTERVAL.get(host, 0.2)
         if wait:
+            if deadline is not None and time.perf_counter() + wait >= deadline:
+                raise EvidenceUnavailable("budget_exhausted")
             time.sleep(wait)
         timeout = self.timeout_seconds
         if deadline is not None:
@@ -69,22 +87,18 @@ class ScholarlyClient:
         started = time.monotonic()
         status = "ok"
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read(self.max_response_bytes + 1)
             if len(raw) > self.max_response_bytes:
                 status = "response_too_large"
                 raise EvidenceUnavailable(status)
-            payload = json.loads(raw.decode("utf-8", errors="replace"))
-            return payload if isinstance(payload, dict) else None
+            return raw
         except urllib.error.HTTPError as exc:
             status = f"http_{exc.code}"
             exc.close()
             if exc.code == 404:
                 return None
-            raise EvidenceUnavailable(status) from None
-        except (json.JSONDecodeError, UnicodeError, ValueError):
-            status = "invalid_response"
             raise EvidenceUnavailable(status) from None
         except OSError as exc:
             reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc

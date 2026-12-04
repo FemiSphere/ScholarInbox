@@ -104,6 +104,8 @@ def render_markdown(run: DigestRun) -> str:
     lines.append(f"- 邮件读取数：{stats.emails_read}")
     lines.append(f"- 跳过无用邮件：{stats.skipped_emails}")
     lines.append(f"- 提取论文条目：{stats.paper_entries_extracted}")
+    if stats.discovered_papers:
+        lines.append(f"- 主动检索新论文：{stats.discovered_papers}")
     lines.append(f"- 去重移除：{stats.duplicates_removed}")
     lines.append(f"- 高相关论文：{stats.high_relevance}")
     lines.append(f"- 中相关论文：{stats.medium_relevance}")
@@ -228,7 +230,7 @@ def render_html(run: DigestRun, output_dir: str | Path | None = None, *, theme: 
     <div class="shell">
       <p class="kicker"><span>ScholarInbox</span><span>{escape(run.date_label)}</span></p>
       <h1>科研文献摘要</h1>
-      <p class="subtitle">本期 {len(run.papers)} 篇 · 来自 {stats.emails_read} 封学术提醒邮件</p>
+      <p class="subtitle">本期 {len(run.papers)} 篇 · 来自 {stats.emails_read} 封学术提醒邮件{f" · 主动检索 {stats.discovered_papers} 篇" if stats.discovered_papers else ""}</p>
       <nav class="hero-summary" aria-label="相关性概览">{hero_tiles}</nav>
     </div>
   </header>
@@ -261,6 +263,7 @@ def render_html(run: DigestRun, output_dir: str | Path | None = None, *, theme: 
         <dl class="facts">
           <div><dt>读取邮件</dt><dd>{stats.emails_read}</dd></div>
           <div><dt>提取条目</dt><dd>{stats.paper_entries_extracted}</dd></div>
+          {f'<div><dt>主动检索</dt><dd>{stats.discovered_papers}</dd></div>' if stats.discovered_papers else ''}
           <div><dt>去重移除</dt><dd>{stats.duplicates_removed}</dd></div>
           <div><dt>跳过邮件</dt><dd>{stats.skipped_emails}</dd></div>
         </dl>
@@ -337,7 +340,7 @@ def _append_markdown_section(lines: list[str], title: str, papers: list[RankedPa
         source_url = _evidence_source_url(paper)
         if source_url:
             lines.append(f"- 摘要来源：[原始摘要](<{source_url}>)")
-        lines.append(f"- 来源邮件：{entry.source_subject} | {entry.source_sender}")
+        lines.append(f"- {_source_text(entry)}")
         lines.append("")
 
 
@@ -414,7 +417,7 @@ def _render_paper_card(paper: RankedPaper, index: int, output_dir: str | Path | 
     badge = f'<span class="badge">{escape(_level_label(paper.relevance))} · {paper.score:.2f}</span>'
     star_button = '<button type="button" class="icon-btn star" data-action="star" aria-pressed="false">☆ 收藏</button>'
     read_button = '<button type="button" class="icon-btn read" data-action="read" aria-pressed="false">标为已读</button>'
-    source_html = f'<p class="meta">来源邮件：{escape(entry.source_subject)} | {escape(entry.source_sender)}</p>'
+    source_html = f'<p class="meta">{escape(_source_text(entry))}</p>'
     attributes = (
         f'data-level="{escape(paper.relevance)}" data-id="{_paper_key(entry)}" data-search="{escape(search_blob)}" '
         f'data-title="{escape(entry.title)}" data-venue="{escape(entry.venue)}" data-doi="{escape(entry.doi)}" '
@@ -466,6 +469,12 @@ def _render_paper_card(paper: RankedPaper, index: int, output_dir: str | Path | 
         <div class="actions">{original_link}</div>
       </article>
 """
+
+
+def _source_text(entry: PaperEntry) -> str:
+    if entry.origin == "discovery":
+        return f"来源：{entry.source_subject}（{entry.source_sender}）"
+    return f"来源邮件：{entry.source_subject} | {entry.source_sender}"
 
 
 def _paper_key(entry: PaperEntry) -> str:

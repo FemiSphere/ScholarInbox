@@ -51,6 +51,8 @@ class PaperEntry:
     source_sender: str = ""
     image_paths: list[Path | str] = field(default_factory=list)
     raw_text: str = ""
+    # "email" for alert-mail entries, "discovery" for papers found by active search.
+    origin: str = "email"
 
 
 @dataclass(slots=True)
@@ -111,6 +113,7 @@ class RunStats:
     off_topic: int = 0
     irrelevant: int = 0
     sample_mode: bool = False
+    discovered_papers: int = 0
 
 
 @dataclass(slots=True)

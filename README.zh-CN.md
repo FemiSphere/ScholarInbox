@@ -6,13 +6,14 @@
   <a href="https://femisphere.github.io/ScholarInbox/examples/sample-digest.html"><b>✦ 在线样例</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="#-五步上手">五步上手</a>
+  &nbsp;·&nbsp; <a href="#-主动检索">主动检索</a>
   &nbsp;·&nbsp; <a href="#-七套阅读版式">阅读版式</a>
   &nbsp;·&nbsp; <a href="docs/README.md">维护文档</a>
 </p>
 
 <p>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-6a5cff?style=flat-square">
-  <img alt="版本 0.3.0" src="https://img.shields.io/badge/version-0.3.0-2bbf9a?style=flat-square">
+  <img alt="版本 0.4.0" src="https://img.shields.io/badge/version-0.4.0-2bbf9a?style=flat-square">
   <a href="https://github.com/FemiSphere/ScholarInbox/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/FemiSphere/ScholarInbox/tests.yml?branch=master&label=tests&style=flat-square"></a>
   <img alt="本地运行" src="https://img.shields.io/badge/runs-locally-ff9f2e?style=flat-square">
   <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/license-MIT-ff5f87?style=flat-square"></a>
@@ -24,7 +25,7 @@
 
 你订阅了十几个 Google Scholar 快讯和期刊目录。一周下来，邮箱里堆起上百封未读邮件，而真正和**你的课题**相关的那三篇论文，就埋在其中某个角落。
 
-**ScholarInbox 替你读这个邮箱。** 它把每封邮件里的论文都找出来，去掉看过的，按你写下的研究兴趣逐篇评级，为值得读的论文找来原始摘要，最后排成一份安静、可搜索的阅读页面。打开一个文件，从上往下读几篇，就完成了。
+**ScholarInbox 替你读这个邮箱。** 它把每封邮件里的论文都找出来，去掉看过的，按你写下的研究兴趣逐篇评级，为值得读的论文找来原始摘要，最后排成一份安静、可搜索的阅读页面。开启后，它还会**主动到 arXiv 和 OpenAlex 检索**订阅邮件漏掉的近期论文。打开一个文件，从上往下读几篇，就完成了。
 
 > 循此苦旅，以抵星辰。 —— *Per aspera ad astra*
 
@@ -59,6 +60,20 @@
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**🔭 补上邮件漏掉的论文** <sub>0.4 新增</sub><br>
+可选的主动检索：把研究兴趣转成关键词检索，从 arXiv、OpenAlex 获取近期论文，最多 50 篇新论文与邮件论文一起评级。
+
+</td>
+<td valign="top">
+
+**🗓️ 想起来再运行也不漏**<br>
+每天一次或两周一次都可以：检索范围正好覆盖上次成功运行至今，中间不留空档，也不会重复推送。
+
+</td>
+</tr>
 </table>
 
 日报以**简体中文**呈现标题与概述，同时保留英文原题。
@@ -90,11 +105,28 @@
 
 👉 **[打开在线样例](https://femisphere.github.io/ScholarInbox/examples/sample-digest.html)**：一份真实的 83 篇论文日报，可在页面底部切换版式。
 
+## 🔭 主动检索
+
+订阅邮件只能带来你订阅的内容。开启主动检索后，ScholarInbox 还会自己去找论文：
+
+1. AI 模型把你的研究兴趣整理成几组精确的关键词检索（兴趣不变就复用）。
+2. 在 **arXiv** 和 **OpenAlex**（都免费，无需 API key）中检索自上次成功运行以来的论文；首次运行检索最近 7 天，长时间未运行时最多回溯 60 天。
+3. 去掉近 30 天见过的论文，最多 **50 篇新论文**与邮件论文合并，按同样规则评级。
+
+它们和邮件论文混排在同一份日报里，只在来源行注明“来源：主动检索 · arXiv（检索主题：…）”，摘要来源链接指向原始记录。检索失败时，本次照常处理邮件。
+
+```yaml
+discovery:
+  enabled: true
+  max_papers: 50
+```
+
 ## 🔄 工作流程
 
 ```mermaid
 flowchart LR
     A["📬 Gmail<br>未读提醒"] --> B["✂️ 提取<br>每篇论文"]
+    S["🔭 arXiv · OpenAlex<br>主动检索"] -.-> C
     B --> C["🧹 去除<br>重复"]
     C --> D["🎯 按研究兴趣<br>评级"]
     D --> E["📄 为重点论文<br>找回摘要"]
@@ -195,6 +227,8 @@ gmail:
 digest:
   theme: fresh              # fresh · pop · bauhaus · riso · editorial · swiss · calm
   max_high_relevance: 20
+discovery:
+  enabled: true             # 同时检索 arXiv / OpenAlex（默认关闭）
 ```
 
 macOS 可用 `scripts/run_digest_macos.sh` 一键运行（自动定位环境、可设代理），Windows 用 `scripts/run_digest.bat`，详见 [快捷运行与自动化](docs/automation-and-shortcuts.md)。
@@ -210,13 +244,13 @@ macOS 可用 `scripts/run_digest_macos.sh` 一键运行（自动定位环境、�
 <details>
 <summary><b>哪些数据会离开我的电脑？</b></summary>
 <br>
-邮件文本会发送给你选择的 AI 模型，用于提取和评级论文；论文的 DOI 与标题会发送给免费的 Crossref、OpenAlex 服务以查找摘要。凭据只保存在本地且不会被提交；日报、日志和缓存都留在你的硬盘上。
+邮件文本会发送给你选择的 AI 模型，用于提取和评级论文；论文的 DOI 与标题会发送给免费的 Crossref、OpenAlex 服务以查找摘要。开启主动检索时，发往 arXiv、OpenAlex 的只有简短的英文关键词、arXiv 分类和日期范围，不会发送研究兴趣原文。凭据只保存在本地且不会被提交；日报、日志和缓存都留在你的硬盘上。
 </details>
 
 <details>
 <summary><b>费用大概多少？</b></summary>
 <br>
-只有 AI 模型的调用费用。用 DeepSeek 处理几十封提醒邮件，开销很小；通过 Crossref 和 OpenAlex 查摘要是免费的。如果需要重跑，已经成功的部分会直接复用。
+只有 AI 模型的调用费用。用 DeepSeek 处理几十封提醒邮件，开销很小；通过 Crossref 和 OpenAlex 查摘要是免费的。主动检索最多增加 50 篇论文的评级（约 5 次请求），检索本身免费。如果需要重跑，已经成功的部分会直接复用。
 </details>
 
 <details>

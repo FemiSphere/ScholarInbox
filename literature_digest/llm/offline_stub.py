@@ -35,6 +35,13 @@ class OfflineStubClient:
                 },
                 ensure_ascii=False,
             )
+        if "DISCOVERY_QUERY_PLAN_JSON" in prompt:
+            return json.dumps({"queries": [
+                {"label": "COF thermal transport", "phrases": ["covalent organic framework thermal conductivity"],
+                 "arxiv_categories": ["cond-mat.mtrl-sci"]},
+                {"label": "ML interatomic potentials", "phrases": ["machine-learning interatomic potential"],
+                 "arxiv_categories": ["cond-mat.mtrl-sci", "physics.comp-ph"]},
+            ]}, ensure_ascii=False)
         if "EMAIL_PAPER_EXTRACTION_JSON" in prompt:
             # Offline fixtures use the same structural envelope as the live extractor.
             encoded = prompt.split("CANDIDATE_LINKS_JSON:\n", 1)[1].split("\n\nCANDIDATE_IMAGES_JSON:", 1)[0]

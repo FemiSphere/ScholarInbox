@@ -11,6 +11,7 @@
 | LLM 配置覆盖、思考模式 | [LLM 配置](llm-configuration.md) | [排序与翻译分离](ranking-thinking-mode.md) |
 | 周报/期刊目录提取不全、length | [长邮件与截断恢复](long-email-extraction.md) | `email_chunks.py`、`parsers.py` |
 | 搜索摘要、复评、缓存 | [来源摘要补充](web-abstract-enrichment.md) | `web_evidence.py`、`enrichment.py`、`evidence_cache.py` |
+| 主动检索（arXiv/OpenAlex） | [主动检索](active-discovery.md) | `discovery.py`、`scholarly_sources.py` |
 | 跨日期重复/漏收 | [去重机制](deduplication.md) | `paper_registry.py`、`dedupe.py` |
 | 追查过去事件或基准 | [历史目录](history/README.md) | 仅指定日期的记录 |
 

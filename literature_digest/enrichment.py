@@ -64,7 +64,8 @@ def enrich_ranked_papers(papers: list[RankedPaper], profile, llm, config: dict, 
                          client=None, metadata_client=None) -> list[RankedPaper]:
     """Keep original results on optional failure; only verified abstracts reach reranking."""
     options = {**DEFAULT_CONFIG['web_enrichment'], **config.get('web_enrichment', {})}
-    targets = [paper for paper in papers if paper.relevance in {'high', 'medium'}]
+    # Papers that already carry a source abstract (e.g. from active discovery) need no lookup.
+    targets = [paper for paper in papers if paper.relevance in {'high', 'medium'} and paper.evidence is None]
     targets.sort(key=lambda paper: (paper.relevance != 'high', -paper.score))
     targets = targets[:max(0, int(options['max_papers']))]
     if not targets:

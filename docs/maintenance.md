@@ -65,6 +65,8 @@ rg -n '回退|timeout|output_length|budget|web_|evidence_' logs/digest-指定运
 | `data/cache/email_parsing/` | 成功邮件提取缓存 | 邮件被成功标为已读后删除本次用到的缓存文件；残留文件 `parsing.cache_ttl_days`（默认 30）天未修改即删除。未开启标已读时保留，供下次复用 |
 | `data/cache/research_interests.json` | 兴趣画像缓存 | 按内容哈希失效；不等于兴趣源文件 |
 | `data/cache/web_evidence.sqlite3` | 来源摘要缓存 | 300 条/8 MiB/30 天，负缓存 6 小时，自动淘汰；停机后可删 |
+| `data/cache/discovery_plan.json` | 主动检索计划（关键词） | 画像不变时复用；超过 `discovery.plan_ttl_days`（默认 14）天未更新则在运行结束时删除（主动检索关闭也会清理） |
+| `data/discovery_state.json` | 主动检索上次成功日期 | 运行状态，不当缓存清除；删除后下次按 `discovery.lookback_days` 检索 |
 | `data/cache/results.sqlite3` | 每篇论文的评级与翻译结果（仅成功结果） | 正式运行成功后清空；否则 7 天过期、最多 5000 条（`result_cache.*`）；回退重跑或 dry-run 后正式运行时复用；停机后可删 |
 | `data/toc_images/` | 日报图片资源 | 随旧日报清理：60 天未修改的图片删除（只有日报引用它们） |
 | `data/config_backups/` | 私有备份 | 重新授权 Gmail 时只保留一份旧令牌 `token.backup.json`（覆盖写入）；其余为人工保留的备份，程序不自动删除 |

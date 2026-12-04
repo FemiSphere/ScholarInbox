@@ -63,3 +63,28 @@ def sample_emails() -> list[EmailMessage]:
             snippet="Discount offer.",
         ),
     ]
+
+
+def sample_discovery_records():
+    """Offline stand-in for arXiv/OpenAlex results, used only by sample runs (no network)."""
+    from .discovery import DiscoveryQuery, _entry, _record
+
+    query = DiscoveryQuery(label="COF thermal transport", phrases=("covalent organic framework thermal conductivity",))
+    papers = [
+        ("Anisotropic phonon thermal conductivity of two-dimensional covalent organic frameworks "
+         "from neural evolution potentials", "2612.00001",
+         "We train neural evolution potentials for a family of two-dimensional covalent organic frameworks and "
+         "compute their in-plane and cross-plane lattice thermal conductivity with homogeneous non-equilibrium "
+         "molecular dynamics, relating phonon lifetimes to linker flexibility and stacking order."),
+        ("A benchmark of foundation interatomic potentials for porous framework materials", "2612.00002",
+         "We benchmark universal machine-learning interatomic potentials on metal-organic and covalent organic "
+         "frameworks, comparing lattice parameters, phonon spectra and adsorption energies against density "
+         "functional theory, and identify failure modes for flexible linkers."),
+    ]
+    records = []
+    for title, arxiv_id, abstract in papers:
+        url = f"https://arxiv.org/abs/{arxiv_id}"
+        entry = _entry(title, url, authors="Sample A, Sample B", venue="arXiv (cond-mat.mtrl-sci)", doi="",
+                       source="arxiv", query=query)
+        records.append((entry, _record(abstract, url, "preprint_abstract", f"arxiv:{arxiv_id}")))
+    return records

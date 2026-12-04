@@ -1,7 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-04
 
+Your digest no longer depends only on what your alerts happen to send.
+
+### Active discovery
+- **Searches arXiv and OpenAlex on its own** (opt-in: `discovery.enabled: true`). The AI model turns
+  your research interests into a few keyword queries; the plan is cached until your interests change.
+- **Covers the time since your last successful run** — daily or every two weeks, nothing slips
+  through. The first run looks back 7 days; a 3-day overlap catches late-indexed papers; at most 60 days.
+- At most **50 new papers** per run (papers seen in the last 30 days are skipped), ranked together
+  with email papers by the same rules. The source line reads 主动检索 · arXiv/OpenAlex, and the
+  abstract link points to the record the paper came from — no paid abstract lookup needed.
+- Optional by design: a failed search never blocks the email digest, marking as read or the dedupe
+  index; a partial failure keeps the old window so the gap is searched again next time.
+- Only English keyword phrases, arXiv categories and a date range leave your computer. Two tiny
+  files are kept: the query-plan cache (deleted after 14 days unused) and the last-run date.
+
+### Housekeeping
 - The live demo is now hosted on GitHub Pages: https://femisphere.github.io/ScholarInbox/examples/sample-digest.html
 - Everything stays inside the project folder: the CLI anchors itself there even when started
   elsewhere (`SCHOLAR_INBOX_HOME` overrides; `.` = current directory).

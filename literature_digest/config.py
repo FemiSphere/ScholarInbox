@@ -64,6 +64,28 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "cache_max_bytes": 8 * 1024 * 1024,
         "cache_ttl_days": 30,
     },
+    "discovery": {
+        # Active search on free scholarly databases, driven by the research-interest profile.
+        # Found papers are ranked together with email papers; registry dedupe keeps them new.
+        "enabled": False,
+        "sources": ["arxiv", "openalex"],
+        "max_papers": 50,
+        "max_queries": 6,
+        "per_query_results": 20,
+        # Window: from the last successful formal run (minus overlap_days) to today; the first
+        # run uses lookback_days; never longer than max_lookback_days.
+        "lookback_days": 7,
+        "overlap_days": 3,
+        "max_lookback_days": 60,
+        "state_path": "data/discovery_state.json",
+        "timeout_seconds": 15,
+        "max_requests": 40,
+        "budget_seconds": 150,
+        "plan_cache_path": "data/cache/discovery_plan.json",
+        # The query plan is reused while the profile is unchanged, regenerated after this many
+        # days, and its cache file is deleted once older than this even if discovery is off.
+        "plan_ttl_days": 14,
+    },
     "result_cache": {
         # Per-paper ranking/translation results reused after a fallback rerun; cleared after a
         # successful real run, otherwise expired after ttl_days and capped at max_entries.

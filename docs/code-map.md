@@ -16,6 +16,7 @@
 | 相关性五级（含领域外）、分析与翻译隔离 | `models.py:RELEVANCE_LEVELS`、`ranking.py:rank_papers/_paper_input/translate_ranked_papers`、`interests.py`（`broad_fields`） | `test_translation_recovery.py`、`test_translation_cli_recovery.py`、`test_ranking_separation.py`、`test_ranking_evidence.py` |
 | Search/Fetch、论文身份/摘要核验 | `web_evidence.py:WebEvidenceClient/direct_arxiv/acquire_evidence/extract_abstract` | `test_web_evidence.py` |
 | 免费元数据摘要（Crossref/OpenAlex、DOI/PII/标题解析） | `scholarly_sources.py:ScholarlyClient/acquire_from_metadata/titles_match` | `test_scholarly_sources.py` |
+| 主动检索：检索计划、arXiv/OpenAlex、新论文上限、来源标注 | `discovery.py:discover_papers/search_window/load_or_plan_queries/parse_arxiv_feed/parse_openalex_results`、`cli.py:_main`（与邮件候选合并、证据挂接）、`digest.py:_source_text` | `test_discovery.py` |
 | 高/中相关补充、复评与可选失败 | `enrichment.py:enrich_ranked_papers` | `test_enrichment_pipeline.py` |
 | SQLite 摘要缓存/容量/过期 | `evidence_cache.py:EvidenceCache` | `test_evidence_cache.py` |
 | HTTP 等待、重试、JSON/length、操作模式 | `llm/openai_compatible.py:OpenAICompatibleClient`、`llm/base.py` | `test_api_resilience.py`、`test_api_output_validation.py`、`test_operation_settings.py` |
@@ -27,7 +28,7 @@
 | 终端标题（静态）、阶段清单、单行进度、结果摘要、OSC 8、纯文本日志 | `ui.py:ProgressReporter/_header` | `test_ui.py` |
 | 请求状态、token/耗时、实时事件 | `telemetry.py:RunMetrics/llm_operation` | `test_live_metrics.py`、`test_performance.py` |
 
-共享类型在 `models.py`：`PaperEntry` 是邮件提取数据；`EvidenceRecord` 是独立核验摘要；`RankedPaper` 组合分析/翻译/证据；`DigestRun` 是渲染输入。不要把联网证据塞进邮件原始字段以免改变解析缓存语义。
+共享类型在 `models.py`：`PaperEntry` 是邮件提取数据（`origin` 区分邮件与主动检索）；`EvidenceRecord` 是独立核验摘要；`RankedPaper` 组合分析/翻译/证据；`DigestRun` 是渲染输入。不要把联网证据塞进邮件原始字段以免改变解析缓存语义。
 
 配置：`config.example.yaml` 是全部可选项的参考；模型与分操作参数在包内预设 `literature_digest/presets/*.yaml`，由 `llm.preset` 选择。研究兴趣模板为 `research_interests.example.md`。私有文件不在此地图展开。测试公共夹具在 `tests/conftest.py`（清除代理等环境变量）。
 

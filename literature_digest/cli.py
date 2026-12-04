@@ -13,7 +13,7 @@ from collections import Counter
 from dataclasses import replace
 import re
 
-from .config import load_config, resolve_path as _resolve_path
+from .config import DEFAULT_CONFIG, load_config, resolve_path as _resolve_path
 from .dedupe import deduplicate_entries
 from .digest import prune_old_digests, write_digests
 from .email_filter import classify_email
@@ -38,6 +38,7 @@ from .paper_registry import (
 )
 from .ranking import count_relevance, rank_papers, ranked_from_analysis, translate_ranked_papers
 from .enrichment import enrich_ranked_papers
+from .discovery import discover_papers, prune_plan_cache, write_last_success
 from urllib.parse import urlsplit
 from .sample_data import sample_emails
 from .telemetry import RunMetrics
@@ -254,7 +255,9 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
             f"本次读取 {len(emails)} 封"
         )
 
-    if not emails:
+    discovery_options = config.get("discovery") or {}
+    discovery_enabled = bool(discovery_options.get("enabled", False))
+    if not emails and not discovery_enabled:
         progress.done("需要提取的邮件为 0，无需进行后续处理")
         progress.close()
         return 0
@@ -369,14 +372,18 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
         progress.error(f"Error: {exc}")
         progress.close()
         return 2
-    if candidate_entries:
+    profile_state: dict[str, Any] = {}
+
+    def ensure_profile():
+        if "profile" in profile_state:
+            return profile_state["profile"]
         progress.step("准备研究兴趣画像")
         interest_config = config["research_interests"]
         if sample_mode:
-            interest_profile = analyze_research_interests(interest_text, llm)
+            profile = analyze_research_interests(interest_text, llm)
             cache_hit = False
         else:
-            interest_profile, cache_hit = load_or_analyze_research_interests(
+            profile, cache_hit = load_or_analyze_research_interests(
                 interest_text,
                 llm,
                 cache_path=_resolve_path(
@@ -392,6 +399,48 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
             progress.detail("近期研究兴趣画像命中本地缓存")
         else:
             progress.detail("近期研究兴趣画像已更新")
+        profile_state["profile"] = profile
+        return profile
+
+    # Active discovery: optional; its failure leaves the email papers untouched.
+    discovery = None
+    discovered_entries: list = []
+    discovered_count = 0
+    if discovery_enabled:
+        discovery_profile = ensure_profile()
+        progress.step("主动检索近期文献")
+        try:
+            discovery = discover_papers(
+                discovery_profile, llm, config, base_dir=base_dir,
+                model_fingerprint=_llm_cache_fingerprint(config), today=registry_date,
+                is_known=(lambda entry: registry.find_match(entry) is not None) if registry is not None else None,
+                metrics=metrics, cancel_event=metrics.cancel_event, detail=progress.detail,
+                sample_mode=sample_mode,
+            )
+        except Exception as exc:
+            metrics.event("discovery_unavailable", reason=type(exc).__name__)
+            progress.detail(f"主动检索未完成，仅处理邮件论文：{type(exc).__name__}")
+            warnings.append("本次主动检索未完成，日报仅包含邮件论文。")
+        if discovery is not None:
+            discovered_entries = discovery.entries
+            merged = deduplicate_entries(candidate_entries + discovered_entries,
+                                         fuzzy_title_threshold=fuzzy_title_threshold)
+            candidate_entries = merged.unique_entries
+            discovered_ids = {id(entry) for entry in discovered_entries}
+            discovered_count = sum(1 for entry in candidate_entries if id(entry) in discovered_ids)
+            metrics.event("discovery_finished", fetched=discovery.fetched, known=discovery.known_removed,
+                          new=len(discovered_entries), added=discovered_count, plan=discovery.plan_source)
+            progress.detail(
+                f"主动检索完成：获取 {discovery.fetched} 条，近期已见 {discovery.known_removed} 篇，"
+                f"新论文 {len(discovered_entries)} 篇（与邮件重复 {len(discovered_entries) - discovered_count} 篇）"
+            )
+        if not emails and not candidate_entries:
+            progress.done("没有新的邮件或主动检索论文，无需生成日报")
+            progress.close()
+            return 0
+
+    if candidate_entries:
+        interest_profile = ensure_profile()
         api_config = config.get("llm", {}).get("openai_compatible", {})
         enrichment_enabled = (
             not sample_mode and config.get("web_enrichment", {}).get("enabled", True)
@@ -402,6 +451,9 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
         resources["result_cache"] = result_cache
         model_fingerprint = _llm_cache_fingerprint(config)
         profile_fingerprint = hashlib.sha256(profile_to_json(interest_profile).encode("utf-8")).hexdigest()
+        def discovery_evidence(entry):
+            return discovery.evidence_for(entry) if discovery is not None else None
+
         cached_ranked, to_rank = [], []
         for entry in candidate_entries:
             hit = result_cache.get_analysis(analysis_key(entry, profile_fingerprint, model_fingerprint)) if result_cache else None
@@ -422,6 +474,8 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
             analysis_only=enrichment_enabled or separate_translation,
             separate_translation=separate_translation,
             abstract_max_chars=int(config["performance"].get("ranking_abstract_max_chars", 2000)),
+            evidence_by_index={index: evidence for index, entry in enumerate(to_rank)
+                               if (evidence := discovery_evidence(entry)) is not None} or None,
             max_workers=int(config["performance"].get("ranking_max_workers", 3)),
             progress=lambda current, total: report_items(current, total, "论文相关性评级"),
             event_callback=report_detail,
@@ -431,6 +485,9 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
             result_cache.put_analyses([(analysis_key(paper.entry, profile_fingerprint, model_fingerprint), paper)
                                        for paper in ranked])
         ranked = sorted(cached_ranked + ranked, key=lambda paper: paper.score, reverse=True)
+        # Discovered papers keep the abstract of the record they came from (shown as 摘要来源).
+        ranked = [paper if paper.evidence is not None or discovery_evidence(paper.entry) is None
+                  else replace(paper, evidence=discovery_evidence(paper.entry)) for paper in ranked]
         if enrichment_enabled:
             if not fallback_count:
                 try:
@@ -455,7 +512,7 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
             )
         else:
             warnings.append("没有找到可处理的未读论文条目，本次生成空 digest。")
-        interest_profile = fallback_interest_profile(interest_text)
+        interest_profile = profile_state.get("profile") or fallback_interest_profile(interest_text)
         ranked = []
 
     if not config["digest"].get("include_low_relevance", True):
@@ -476,6 +533,7 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
         off_topic=count_relevance(ranked, "off_topic"),
         irrelevant=count_relevance(ranked, "irrelevant"),
         sample_mode=sample_mode,
+        discovered_papers=discovered_count,
     )
     if fallback_count:
         warnings.append(f"本次 {fallback_count} 项 LLM 任务失败，部分条目或推荐使用本地规则回退；请根据日志中的具体原因修复后重跑；邮件提取回退可能遗漏条目。")
@@ -516,16 +574,24 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
 
     if registry is not None and not dry_run and not fallback_count:
         progress.detail(f"更新近 {registry.retention_days} 天 JSON 论文身份索引")
-        registry.record_entries(entries, seen_on=registry_date)
+        registry.record_entries(entries + discovered_entries, seen_on=registry_date)
         try:
             registry.save(reference_date=registry_date)
         except PaperRegistryError as exc:
             progress.error(f"Error: {exc}")
             progress.close()
             return 2
+        if discovery is not None and not discovery.failures and discovery.plan_source != "sample":
+            # The next run searches from here; a partial failure keeps the old start date.
+            state_path = _resolve_path({**DEFAULT_CONFIG["discovery"], **discovery_options}["state_path"], base_dir)
+            try:
+                write_last_success(state_path, registry_date)
+            except OSError as exc:
+                progress.detail(f"无法记录主动检索时间：{type(exc).__name__}")
 
     marked_read = 0
-    if not dry_run and not sample_mode and not fallback_count and config["gmail"].get("mark_as_read", False):
+    if (emails and not dry_run and not sample_mode and not fallback_count
+            and config["gmail"].get("mark_as_read", False)):
         read_ids = [email.id for email in accepted]
         if config["filtering"].get("mark_skipped_as_read", False):
             # Skipped mail is listed in the digest for audit; without this it stays
@@ -571,6 +637,8 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
     progress.done("文献日报已生成")
     verified = sum(1 for paper in ranked if paper.evidence is not None)
     facts = [f"邮件 {stats.emails_read} 封", f"新论文 {len(candidate_entries)} 篇"]
+    if discovered_count:
+        facts.append(f"主动检索 {discovered_count} 篇")
     if verified:
         facts.append(f"核验摘要 {verified} 篇")
     progress.summary(
@@ -603,6 +671,10 @@ def _main(argv: list[str] | None, metrics: RunMetrics, resources: dict[str, Any]
         progress.detail(f"Detailed request metrics: {metrics_log_path}")
     if not sample_mode:
         _prune_logs(config, base_dir, progress)
+        discovery_defaults = {**DEFAULT_CONFIG["discovery"], **discovery_options}
+        if prune_plan_cache(_resolve_path(discovery_defaults["plan_cache_path"], base_dir),
+                            ttl_days=float(discovery_defaults["plan_ttl_days"])):
+            progress.detail("已清理过期的主动检索计划缓存")
     if dry_run:
         progress.output("预览模式 · 未修改邮件状态", style="dim")
     remaining = _remaining_unread_note(unread_estimate, marked_read)

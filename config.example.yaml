@@ -130,6 +130,30 @@ web_enrichment:
   cache_max_bytes: 8388608
   cache_ttl_days: 30
 
+discovery:
+  # Active search: the model turns your research interests into keyword queries, then arXiv and
+  # OpenAlex (free) return recent papers. They are ranked together with email papers; the digest
+  # source line says "主动检索". Only keyword phrases, categories and dates are sent.
+  # 主动检索：模型把研究兴趣整理成关键词检索，再从 arXiv、OpenAlex（免费）获取近期论文，
+  # 与邮件论文一起分级；来源行标注“主动检索”。只发送关键词、分类与日期范围。
+  enabled: false
+  sources: ["arxiv", "openalex"]
+  max_papers: 50                     # new (not seen in 30 days) papers per run / 每次最多新增论文
+  # Window: since the last successful run (minus overlap), first run uses lookback_days.
+  # 时间窗：从上次成功运行（减去重叠天数）到今天；首次运行用 lookback_days。
+  lookback_days: 7
+  overlap_days: 3                    # catch papers indexed late; repeats are deduplicated / 补抓延迟收录
+  max_lookback_days: 60              # cap after a long pause / 长时间未运行时的上限
+  state_path: "data/discovery_state.json"
+  # advanced / 高级
+  max_queries: 6
+  per_query_results: 20              # per query and source, before dedupe / 每组检索每个来源的结果数
+  timeout_seconds: 15
+  max_requests: 40
+  budget_seconds: 150                # all searches together / 检索总时长
+  plan_cache_path: "data/cache/discovery_plan.json"
+  plan_ttl_days: 14                  # regenerate the query plan; stale cache file is deleted / 计划过期重建并清理
+
 
 # ═════════════════════════ 4 · TERMINAL & LOGS / 终端与日志 ═════════════════════════
 
